@@ -336,6 +336,55 @@ function buildPanel(node) {
     };
     // passive:false —— processMouseWheel 内部要 e.preventDefault()
     root.addEventListener("wheel", forwardWheelToCanvas, { signal, passive: false });
+    // 中键拖动画布：与滚轮同源。LiteGraph 的 pointerdown/move/up 同样只绑在
+    // <canvas> 元素上（bindEvents），指针落在 DOM 面板上时中键一点反应都没有。
+    // 参照 AusBoss 的 canvas_passthrough（js/shared/canvas_passthrough.mjs +
+    // js/canvas_passthrough/index.js）以及 ComfyUI 自身的 forwardMiddleButtonToCanvas：
+    // 按下命中中键就把这串指针事件原样转交 app.canvas.processMouseDown/Move/Up，
+    // 由画布自己的 _processMiddleButton 处理（拖动阈值、allow_dragcanvas、光标都不变），
+    // 这里不自己算 offset；画布开着 Ctrl+Shift 拖拽缩放时一并交给它。
+    // move/up 挂 window：拖出面板后仍要跟手，且必须在面板外也能收尾。
+    let forwardedPointer = null;
+    const startsGraphDrag = (event) =>
+        event.button === 1
+        || event.buttons === 4
+        || Boolean(app.canvas?.dragZoomEnabled && event.ctrlKey && event.shiftKey && !event.altKey && event.buttons);
+    const forwardPointerDown = (event) => {
+        const canvas = app.canvas;
+        if (forwardedPointer !== null) return;
+        if (typeof canvas?.processMouseDown !== "function") return;
+        if (!startsGraphDrag(event)) return;
+        forwardedPointer = event.pointerId;
+        // preventDefault 同时挡掉中键的自动滚动光标，stopPropagation 让面板自己不处理
+        event.preventDefault();
+        event.stopPropagation();
+        canvas.processMouseDown(event);
+    };
+    const forwardPointerMove = (event) => {
+        if (forwardedPointer === null || event.pointerId !== forwardedPointer) return;
+        const canvas = app.canvas;
+        if (typeof canvas?.processMouseMove !== "function") {
+            forwardedPointer = null;
+            return;
+        }
+        // 在窗口外松开（收不到 pointerup）时补一次收尾，别一直吞着指针
+        if (event.buttons === 0) {
+            forwardedPointer = null;
+            canvas.processMouseUp?.(event);
+            return;
+        }
+        canvas.processMouseMove(event);
+    };
+    const forwardPointerEnd = (event) => {
+        if (forwardedPointer === null || event.pointerId !== forwardedPointer) return;
+        forwardedPointer = null;
+        app.canvas?.processMouseUp?.(event);
+    };
+    root.addEventListener("pointerdown", forwardPointerDown, { signal });
+    window.addEventListener("pointermove", forwardPointerMove, { signal });
+    window.addEventListener("pointerup", forwardPointerEnd, { signal });
+    window.addEventListener("pointercancel", forwardPointerEnd, { signal });
+
     window.addEventListener("itsgem-lang-change", () => refreshLang(state), { signal });
     const resized = new ResizeObserver(() => applyClip(state));
     resized.observe(stage);
@@ -364,6 +413,8 @@ function buildPanel(node) {
     }
 
     stage.addEventListener("pointermove", (event) => {
+        // 中键拖动转交画布时不让分割线跟着乱动
+        if (forwardedPointer !== null) return;
         if (tools.contains(event.target)) return;
         if (!state.refs || getMode(node) !== "slide") return;
         const rect = stage.getBoundingClientRect();

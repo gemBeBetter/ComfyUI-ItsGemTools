@@ -6,6 +6,13 @@
 
 ### 新增
 
+- **`Image Compare A/B` 面板上中键拖拽不再失灵（与"吞滚轮"同源）**：
+  - 现象：鼠标按在中间的图片预览区上，按住中键拖拽，画布一动不动；想平移看大图只能先去画布空白处按，手感打断。
+  - 根因：LiteGraph 的 `pointerdown/pointermove/pointerup` 和 `wheel` 一样，只绑在 `<canvas>` 元素**自身**（`bindEvents`）。预览面板是 `addDOMWidget` 出来的独立 DOM 兄弟元素，指针落在面板上时画布的事件处理器根本不触发，于是中键被静默吞掉。
+  - 修法（照 AusBoss `canvas_passthrough` 与 ComfyUI 自身 `forwardMiddleButtonToCanvas` 的做法，不自算 offset）：面板 `root` 上监听 `pointerdown`，命中"中键按下"（`button===1` 或 `buttons&4`）或"画布开着 Ctrl+Shift 拖拽缩放（`dragZoomEnabled`）时的左键"就把事件原样转交 `app.canvas.processMouseDown`；`pointermove`/`pointerup`/`pointercancel` 挂在 `window`（拖出面板仍跟手、在窗口外松手也能收尾），用 `pointerId` 只跟最初那一根指针，`event.buttons===0` 时补一次 `processMouseUp` 防止吞指针。全部逻辑仍走画布自己的 `_processMiddleButton`，拖动阈值、`allow_dragcanvas` 设置、光标的既有一致性都不变。
+  - 顺带：中键转交期间 `stage` 的 `pointermove`（SLIDE 分割线）直接 return，拖画布时分割线不会跟着乱晃；左键在面板上点击/拖拽行为完全不变。
+  - 回归（真实浏览器 CDP 受信事件，ComfyUI 0.47.0 前端）：面板预览区中心起手中键拖 `+80/+40` → `ds.offset` 精确 `+80/+40`、`dragging_canvas` 按下后 true→松开 false、`canvas.pointer.isDown` 按下即 true；**阴性对照**：同一点、同一串事件，把面板监听 `abort()` 摘掉后 `pointer.isDown` 恒 false、offset 零变化（即修复前的行为）；左键拖面板不平移画布；滚轮缩放（`scale 1→1.1`）与 A/B 按钮点击均未回归。
+
 - **Fast Groups Bypasser（节点键 `Fast Groups Bypasser (ItsGemTools)`，前端文件 `web/extensions/itsgemtools_fast_groups_bypasser.js`）**：复刻 rgthree-comfy 的 `Fast Groups Bypasser (rgthree)`——**机制等价、代码在本包内独立重写**（rgthree 原版零改动，类型名带 `(ItsGemTools)` 后缀，可与 rgthree 原节点同画布共存）。
   - **关系建立方式（与原版一致）**：纯前端虚拟节点（`isVirtualNode = true`，无输入、不进 prompt、不参与执行）；每 450ms 枚举工作流全部分组，对每个组按「**节点中心点是否落在组矩形内**」算出成员——**不靠连线**，组增删/改名/拖动自动跟上；`recomputeInsideNodes` 之类前端内部方法一概不依赖，只用 `group.bounding` + 节点包围盒自行判定。
   - **交互等价**：一行一组（行底=启用亮紫/旁路暗紫/混合中间色，左侧色条取组边框色），点击整组在 `0(启用) ↔ 4(旁路)` 翻转；右侧箭头定位并缩放该组；状态由组内节点真实 `mode` 读回（别处手动改会立刻显示为「混合」）；右键菜单「全部旁路 / 全部启用 / 全部翻转 / 重新扫描分组」；Properties 七项与原版同名同义（`matchTitle` 正则、`matchColors` 颜色名与 hex 归一化、`showNav`、`showAllGraphs`、`sort`、`customSortAlphabet`、`toggleRestriction` 的 `max one` / `always one`），子图节点 mode 递归切换（等价 `changeModeOfNodes`）。
