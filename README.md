@@ -21,6 +21,7 @@
 | **Set Image Alpha / Set Masked Alpha** | 图层透明度控制 | 整图或仅遮罩区域设定 Alpha |
 | **Before/After Preview** | 剪映对比视图 | 原图与调色结果并排实时对比 |
 | **Image Compare A/B** | 修图软件对比模式 | SLIDE 滑动逐帧揭示 A/B，A/B 一键切换，面板内嵌预览 |
+| **Mask Compare A/B** | 遮罩前后对比（grow / blur / 重绘前后差多少） | 与 Image Compare 同一套交互，输入换成 MASK：A 染淡紫、B 染青绿（alpha 即遮罩值，羽化软边看得见过渡），底部给出各自尺寸 / 覆盖率与两张遮罩的 IoU；`mask_a` 原样透传，可串在遮罩流程中间 |
 | **Tiled Upscale / Tiled Upscale Stitch** | 分块放大（Qwen 编辑链） | 复刻 AusBoss 切块/拼回逻辑；Stitch 端新增 FFT 相位相关亚像素几何配准，消除 QwenImage 2.1 + 自训 LoRA 重绘导致的接缝偏移 / 重影；32 倍数对齐，纯 torch 零额外依赖 |
 | **Color Calibrator** | 双图颜色校准 | 复刻 BlueBox `ColorCalibratorBlueBox`：自动对比两图检测变化区 → 遮罩外逐通道仿射校色 → 锚点对比度回压 → 遮罩外低频回贴（高频保留）或原图回贴；输出 image / mask / changed_ratio |
 | **Image Crop By Mask** | 按遮罩自动裁切 | 复刻 KJNodes `ImageCropByMask`：按 mask 非零区外接框裁图，零 widget、与原版逐像素一致；空遮罩 / 混合尺寸 / 遮罩分辨率不符三条原版会崩的路径改为安全降级 |
@@ -154,6 +155,14 @@ Image Folder（source=input、folder=case、勾好 7 张、run=one per run、aft
 面板内嵌预览：SLIDE 滑动分割线逐步揭示 B 图，A/B 一键切换；尺寸标注、状态提示；模式随工作流保存。不覆盖 ComfyUI 内置 Compare Images 节点。
 - **预览区不吞滚轮**：鼠标停在预览上滚动时，事件转交画布处理，行为与把鼠标放在画布空白处完全一致——跟随设置 `Comfy.Canvas.MouseWheelScroll`（`zoom` 滚轮缩放 / `panning` 滚轮平移），Ctrl/⌘ 强制缩放，Shift 横向，缩放锚点在指针处。
 - **预览区不吞中键**：鼠标按在预览上按住中键拖拽，画布照常平移（拖出面板也跟手、在面板外松手也正常收尾）；滚轮/中键都转交给画布自己的处理器，拖动阈值、`Ctrl+Shift` 拖拽缩放开关、光标表现与在画布空白处操作完全一致。左键点击/拖拽面板的行为不变。
+
+### Mask Compare A/B（节点键 `ItsGemMaskCompare`，显示名 Mask Compare A/B）
+和 Image Compare A/B 同一套交互，只是输入换成两张 MASK：SLIDE 拖动分割线逐段揭示 B，A / B 按钮整面切换，模式随工作流保存。
+- **为什么要染色**：遮罩本身没有颜色，两张灰度遮罩叠在一起只能看出"有没有差"，看不出"哪张是哪张"。这里把遮罩值当 alpha、A 染淡紫 `#c4a6ff`、B 染青绿 `#56e0c8`，面板底色是深色——有遮罩的地方发亮、没有的地方透明，羽化软边仍然读得出过渡，A/B 各是什么颜色一眼分开（徽标颜色与画面颜色一一对应）。
+- **底部数据条**：`1024×1024 · A cover 38.4% · B cover 37.9% · IoU 96.2%`。覆盖率就是遮罩均值；IoU 在两张遮罩**同尺寸**时才给（不同尺寸没有可比空间，宁可显示"需同尺寸"也不做隐式缩放），全空视为完全一致 = 100%。
+- **透传**：`mask_a` 原样输出，节点可串在流程中间（Grow → 本节点 → Set Latent Noise Mask）。
+- **预览区不吞滚轮 / 不吞中键**：与 Image Compare 面板同一套转发（转交画布自己的 `processMouseWheel` / `processMouseDown`），滚轮缩放、中键平移、拖出面板跟手的行为与把鼠标放在画布空白处完全一致。
+- **命中执行缓存也会出图**：打开已保存的工作流直接点运行时，ComfyUI 走 `execution_cached`、不会给节点发 `onExecuted`，面板会一直空着。本节点自己按 `prompt_id` 回查历史输出补图，不用先改一个参数再跑。
 
 ### Set Image Variable / Get Image Variable（节点键 `SetImageVar` / `GetImageVar`）
 全局图像变量（进程内存储），方便大型工作流跨节点传递图片、避免拉长线：

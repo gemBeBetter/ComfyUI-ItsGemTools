@@ -28,6 +28,8 @@ const NODE_TYPES = new Set([
     "GemImageFolder",
     "GemSaveImageAdvanced",
     "Fast Groups Bypasser (ItsGemTools)",
+    // 遮罩对比 A/B（与 Image Compare A/B 同一套滑动/切换交互）
+    "ItsGemMaskCompare",
 ]);
 
 const TITLE_COLOR = "#8a63d2"; // 标题栏：淡紫

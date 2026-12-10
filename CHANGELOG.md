@@ -6,6 +6,14 @@
 
 ### 新增
 
+- **新增 `遮罩对比 A/B`（`ItsGemMaskCompare`，显示名 Mask Compare A/B，分类 `ItsGemTools/Mask`）**：仿照 `Image Compare A/B` 做的遮罩版对比节点，交互完全一致（SLIDE 拖动分割线逐段揭示 B、A/B 按钮整面切换、模式随工作流保存），输入换成两张 `MASK`。
+  - 独立模块 `gem_mask_compare.py` + `web/extensions/itsgemtools_mask_compare.js`，不往 `nodes.py` 里堆、不共用 compare 扩展的 CSS/状态键（`itsgem-maskcmp-*` / `__itsgemMaskCompare`），两者可以同时装同一工作流里互不影响。`mask_a` 原样透传，节点可串在遮罩流程中间。
+  - **着色渲染**：遮罩本身没有颜色，两张灰度叠在一起只能看出"有没有差"、看不出"哪张是哪张"。这里把遮罩值当 alpha、A 染淡紫 `#c4a6ff`、B 染青绿 `#56e0c8`（与面板徽标颜色一一对应），深色底上有遮罩处发亮、无遮罩处透明，羽化软边仍是可读的过渡。
+  - **底部数据条**：`W×H · A cover x% · B cover y% · IoU z%`。覆盖率取遮罩均值；IoU 只在两张**同尺寸**时给出（尺寸不同没有可比空间，宁可不给也不隐式缩放），全空遮罩视为完全一致 = 100%。
+  - **命中执行缓存也出图**：打开已保存工作流直接点运行时 ComfyUI 走 `execution_cached`、不给节点发 `onExecuted`，面板会一直空着。本节点在 `execution_cached` 里按 `prompt_id` 回查历史输出补图，不必先改个参数再跑一次。
+  - **预览区不吞滚轮 / 中键**：与 Image Compare 面板同一套转发（`processMouseWheel` / `processMouseDown`），并加了两条兜底——上一根指针没收到收尾时，下一次按下即归零、移动时 `buttons===0` 也顺手释放，避免分割线永久卡在"正在拖"。
+  - 回归：`py_compile` / `node --check` 通过；后端单测（A 左半=1/右半=0，B 左半=1/右半=0.25）→ PNG `RGBA` 64×64、A 像素 `(196,166,255,255)`、B 像素 `(86,224,200,255)`、右半 alpha 分别落 0 / 64，覆盖率 0.5 / 0.625、IoU 0.8，不同尺寸 IoU 为 `None`、全空为 1.0；真实 ComfyUI 实例（隔离端口 8189）经 `/prompt` 执行与 UI 加载工作流两条路径都出图，面板两张 512×512 图加载成功、标题栏 `512×512 · A cover 100.0% · B cover 62.0% · IoU 62.0%` 与后端一致，SLIDE 在 30%/50%/70% 处的 `clipPath` 与分割线位置逐点对齐，A/B 按钮切换 `clipPath` 0%↔100% 正确。
+
 - **`Image Compare A/B` 面板上中键拖拽不再失灵（与"吞滚轮"同源）**：
   - 现象：鼠标按在中间的图片预览区上，按住中键拖拽，画布一动不动；想平移看大图只能先去画布空白处按，手感打断。
   - 根因：LiteGraph 的 `pointerdown/pointermove/pointerup` 和 `wheel` 一样，只绑在 `<canvas>` 元素**自身**（`bindEvents`）。预览面板是 `addDOMWidget` 出来的独立 DOM 兄弟元素，指针落在面板上时画布的事件处理器根本不触发，于是中键被静默吞掉。
