@@ -1327,6 +1327,13 @@ class ImageCompare:
 
     CATEGORY = "ItsGemTools/Image"
 
+    # 搜索别名：本节点是对比类的主入口（IMAGE），别名以 "Compare" 开头、更短，
+    # 命中 "compare" 时子串偏移更小，排在 Mask Compare A/B（MASK，使用频次更低）前面。
+    SEARCH_ALIASES = [
+        "Compare A/B", "Image Compare", "image comparison",
+        "side by side", "before after", "对比", "图对比",
+    ]
+
     def __init__(self):
         self._prefix = _temp_prefix("compare")
 

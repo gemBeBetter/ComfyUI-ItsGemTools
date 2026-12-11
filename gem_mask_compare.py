@@ -119,6 +119,13 @@ class MaskCompare:
 
     CATEGORY = "ItsGemTools/Mask"
 
+    # 搜索别名：遮罩对比是 Image Compare A/B 的次级节点（使用频次更低），别名一律以
+    # "Mask" 开头，不提供 compare 开头的别名，命中 "compare" 时归到整词档位，
+    # 自然排在 tier1 的 Image Compare A/B 后面。
+    SEARCH_ALIASES = [
+        "Mask Compare", "mask comparison", "mask A/B", "遮罩对比",
+    ]
+
     def __init__(self):
         self._prefix = _mask_temp_prefix()
 
