@@ -1327,12 +1327,12 @@ class ImageCompare:
 
     CATEGORY = "ItsGemTools/Image"
 
-    # 搜索别名：本节点是对比类的主入口（IMAGE），别名以 "Compare" 开头、更短，
-    # 命中 "compare" 时子串偏移更小，排在 Mask Compare A/B（MASK，使用频次更低）前面。
-    SEARCH_ALIASES = [
-        "Compare A/B", "Image Compare", "image comparison",
-        "side by side", "before after", "对比", "图对比",
-    ]
+    # 搜索别名：本节点是对比类的主入口（IMAGE，使用频次更高），需排在 Mask Compare A/B 前面。
+    # 注意：前端 1.61.17 的搜索高级评分（calcAuxScores）在取 Fuse keys 时会按
+    # typeof === 'string' 过滤，数组别名会被丢弃、不参与排序；因此这里把别名拼成单个
+    # 空格分隔字符串，并以 "compare" 开头，命中 compare 时进入前缀档位（tier1），
+    # 优先于整词档位的 Mask Compare A/B（MASK，使用频次更低）。
+    SEARCH_ALIASES = "compare A/B image compare side by side before after 对比 图对比 图像对比"
 
     def __init__(self):
         self._prefix = _temp_prefix("compare")
