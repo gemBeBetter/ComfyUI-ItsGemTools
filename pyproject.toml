@@ -18,6 +18,6 @@ Repository = "https://github.com/gemBeBetter/ComfyUI-ItsGemTools"
 "Bug Tracker" = "https://github.com/gemBeBetter/ComfyUI-ItsGemTools/issues"
 
 [tool.comfy]
-PublisherId = "gemBeBetter"
+PublisherId = "itsgem"
 DisplayName = "ItsGemTools"
 requires-comfyui = ">=0.3.0"
