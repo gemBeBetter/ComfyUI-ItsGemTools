@@ -6,3 +6,9 @@ __pycache__/
 .git/
 .tmp/
 output/
+
+# 本地调试/备份产物，不入库
+*.bak
+*.bak_*
+*.log
+exec_trace.log

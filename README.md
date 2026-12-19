@@ -23,11 +23,16 @@
 | **Image Compare A/B** | 修图软件对比模式 | SLIDE 滑动逐帧揭示 A/B，A/B 一键切换，面板内嵌预览 |
 | **Mask Compare A/B** | 遮罩前后对比（grow / blur / 重绘前后差多少） | 与 Image Compare 同一套交互，输入换成 MASK：A 染淡紫、B 染青绿（alpha 即遮罩值，羽化软边看得见过渡），底部给出各自尺寸 / 覆盖率与两张遮罩的 IoU；`mask_a` 原样透传，可串在遮罩流程中间 |
 | **Tiled Upscale / Tiled Upscale Stitch** | 分块放大（Qwen 编辑链） | 复刻 AusBoss 切块/拼回逻辑；Stitch 端新增 FFT 相位相关亚像素几何配准，消除 QwenImage 2.1 + 自训 LoRA 重绘导致的接缝偏移 / 重影；32 倍数对齐，纯 torch 零额外依赖 |
+| **Tiled Square Upscale** | 正方形固定边长切块（对齐 2048 训练切片） | 所有 tile 恒为 `tile_size × tile_size`（默认 2048²，宽高比 1.0）；起点在图内均分、首尾贴边、每块完整不缩水；输出接口与 Tiled Upscale 完全一致，拼回直接用现有 Tiled Upscale Stitch |
 | **Color Calibrator** | 双图颜色校准 | 复刻 BlueBox `ColorCalibratorBlueBox`：自动对比两图检测变化区 → 遮罩外逐通道仿射校色 → 锚点对比度回压 → 遮罩外低频回贴（高频保留）或原图回贴；输出 image / mask / changed_ratio |
 | **Image Crop By Mask** | 按遮罩自动裁切 | 复刻 KJNodes `ImageCropByMask`：按 mask 非零区外接框裁图，零 widget、与原版逐像素一致；空遮罩 / 混合尺寸 / 遮罩分辨率不符三条原版会崩的路径改为安全降级 |
+| **Size Multiple Crop（边长倍数裁剪）** | 尺寸对齐（倍数校验） | 进 VAE / 分块 / 缩放节点之前，把宽高不是 a 整数倍的余数切掉：左上 / 右上 / 左下 / 右下 / 四周居中五向可选，不缩放不补边；`info` 口回报 原尺寸→新尺寸 与每边切了几像素 |
 | **Image Folder（批量出图）** | 相册式批量取图 | 复刻 AusBoss `Image Folder 🆎`：瓦片相册里点选照片（单击勾选 / Shift 段选 / All / None / Add / ↻）、`one per run` 每跑一次出一张并自动推进、input/output 目录树 Browse、外部文件夹一键复制进 input；9 个 widget / 5 个输出与原版一一对应，工作流可原位替换 |
+| **Image Gallery（多图加载预览）** | 文件夹图片浏览器 + 图像源 | 添加一个或多个文件夹，网格预览全部图片缩略图与文件名；每张图一个独立 IMAGE 输出槽（`img_1` …，上限 24），圆点贴在对应缩略图右上角直接起拖，可分别拉线连到不同下游（如 Compare A/B），一个槽原生支持一槽多连；超出上限的图片统一走 `batch` 批次槽；`−`/`+` 切换 1~3 列、懒加载、名单随工作流保存；`batch/mask/filename/count` 固定槽连结点全部隐藏 |
 | **Set / Get Image Variable** | 跨节点传递图片 | 全局图像变量：Set 写入（image 透传）、Get 按 key 读取，大型工作流免拉长线 |
 | **Label** | 工作流注释 / 分区说明 | 浮动文字标签：双击就地改文案（回车或点外部生效），字号 / 字体 / 字色 / 对齐 / 背景（含 8 位 HEX 半透明）/ 内边距 / 圆角 / 角度全可调，支持 `\n` 换行 |
+| **Option Switch（选项开关）** | 参数预设开关（rgthree / KJNodes 的 Any Switch 语义） | 无输入，单选切一整套参数：选项最多 10 个、每个选项最多 20 个值；类型与值名称都按位置共享（INT / FLOAT / STRING / BOOLEAN / ANY），每个值可自定义名称并直接显示在输出口上；`+ copy` 一键复制当前选项（名称加 `_copy`）；选中哪个选项，就把那套值按位置送到对应输出口，口数与类型随配置自动伸缩 |
+| **LoRA Stack（LoRA 堆栈）** | rgthree `Lora Loader Stack` + `Power Lora Loader` 合体 | `model` 必填、`clip` 可选（不接不报错）；`＋ Add Lora` 想加几行加几行，加完直接弹菜单选文件；表头 `Toggle All` 是**全局**总开关（关掉整栈直通，不改每行开关）、每行胶囊开关只管自己；列标题 `强度 / Lora` 单独一行贴在 Lora 列表上方；`＋ Add Lora` 为紫色按钮；外部强度插槽贴最左列（和 model/clip 同一条竖线，原生 widget 输入槽），接上线就只隐藏该行强度、名字仍可切换、✕ 仍可删行；行内从左到右是「插槽 → 胶囊开关 → ◀ 强度 ▶ → Lora 名 → ✕」 |
 
 > **接口排序规范**：本包所有节点统一遵循——含 `image` 与 `mask` 输入时，**image 在上、mask 在下**；同时含 `foreground` / `background` 时，**foreground 在上、background 在下**。避免交叉连线，提升工作流可读性。
 
@@ -188,7 +193,7 @@ Set Image Variable（key=my_image，image=任意 IMAGE）→ 串在流程中
 - **一行 = 一个组**：行左侧的小色条就是该组在画布上的边框颜色；右侧显示 `启用 / 关闭 / 部分关闭` 与圆点，**状态是从组内节点的真实 `mode` 读回来的**——你在别处手动关掉其中一个节点，这行立刻变「部分关闭」
 - **点一下**：整组在 `启用(0)` ↔ `关闭(4，即 ComfyUI 的 Bypass/旁路)` 之间翻转（存量大组内只要还有启用节点就整体关闭，否则整体启用）
 - **右侧箭头**：把画布定位并缩放到该组
-- **右键 → Properties**：`matchTitle`（只保留标题匹配的组，支持正则，如 `放大|缩小`）、`matchColors`（只保留指定颜色的组，逗号分隔，支持颜色名与 `#rrggbb`）、`showAllGraphs`（是否含子图里的组）、`sort`（position / alphanumeric / custom alphabet）、`customSortAlphabet`（自定义排序字母表）、`toggleRestriction`（`max one` / `always one`，单选式分组）
+- **右键 → Properties**：`matchTitle`（只保留标题匹配的组，支持正则，如 `放大|缩小`）、`matchColors`（只保留指定颜色的组，逗号分隔，支持颜色名与 `#rrggbb`）、`showAllGraphs`（默认关闭：只列当前画布可见的组；打开后才把子图内部的组也列进来）、`sort`（position / alphanumeric / custom alphabet）、`customSortAlphabet`（自定义排序字母表）、`toggleRestriction`（`max one` / `always one`，单选式分组）
 - **右键菜单**：全部关闭 / 全部启用 / 全部翻转 / 重新扫描分组；节点上按 `?` 或右键 Help 看内置说明
 - **命名隔离**：带 `(ItsGemTools)` 后缀，与 rgthree 原节点**互不冲突、可同画布共存**；分类 `ItsGemTools`，已登记进 `itsgemtools_appearance.js` 的 `NODE_TYPES`
 - **一处主动改进**：组内的 `Note` / `MarkdownNote` / `Label (ItsGemTools)` 与节点自身**不参与开关切换**——否则整组关闭会把标签和备注一起变灰看不见
@@ -211,6 +216,35 @@ Set Image Variable（key=my_image，image=任意 IMAGE）→ 串在流程中
 - **redraw 工作层取整对齐 AusBoss（`_gem_redraw_size`）**：工作层宽高各自独立就近 half-up 到 32（复刻 AusBoss `megapixel_size`），而非比例误差优先枚举，保证 tile 网格/boxes 与 AusBoss 完全一致（如 1088×1920→8MP 得 redraw 2144×3744、tile2 起点 1728、共享区 288），让斜向手臂/手套等结构在 tile 内有足够上下文，消除下半身斜向羽化模糊。该口径只影响内部工作层，最终仍 resample 到严格等比 result，成图零比例误差不变。
 - **参数**：`align_mode`（translation 默认 / off 还原版行为）、`max_align_shift`（默认 64px，zoom / 重构图漂移大的工作流可调大）、`blend_band`（0=全带渐变默认、抑制幻觉；>0=窄带独占可选，带宽 32~96）、`keep_colors`（原版颜色保持，默认 1）。
 - **兼容性**：只依赖 `torch` / `numpy` / `Pillow`（ComfyUI 自带），无新增依赖。
+
+### Tiled Square Upscale（节点键 `GemTiledSquareUpscale`，显示名 Tiled Square Upscale (ItsGemTools)）
+**为什么另开一个节点**：现有 `Tiled Upscale` 的网格是「最少块数 + 尽量接近方形」的解，tile 宽高各自独立取整，**结果并不是正方形**——同为 1088×1920 出 16MP，它给的是 8 块 `1568×1440`（宽高比 1.089）。LoRA 训练切片是 2048×2048，推理喂非方片属于训练/推理分布不一致，重绘稳定性自然差一截。本节点把边长钉死为一个值，**所有 tile 恒为 `tile_size × tile_size`**，同一张图变成 6 块 `2048×2048`。现有 `Tiled Upscale` / `Tiled Upscale Stitch` 零改动。
+- **切法（参考 ComfyUI-SeedVR2 的 `tiled_encode`/`tiled_decode`）**：固定边长 + `stride = 边长 - overlap` 推进，不为凑整把 tile 改形状；tile 起点在 `[0, 轴长-边长]` 内**等分**，因此每块都是完整 S×S、全部落在图内、首尾精确贴边，每轴相邻重叠处处相等（整数均分允许 ±1px）。
+  - 与 SeedVR 的差异（也是必须改的地方）：SeedVR 是纯卷积 VAE，边缘 tile 只剩几十像素照样能算；Qwen 是扩散模型，tile 尺寸必须恒定，所以不能像它那样把最后一块截短。
+  - 代价：边长固定后，实际重叠可能大于填的 `overlap`（如 3040px 宽用 2048 块 → 2 列、重叠 1056px），`report` 里会写出真实的 `overlap W x H`。多给的是上下文，不会留缝。
+- **拼接**：stitcher 与旧节点同类型（`itsgem_tile_stitcher`，`version 3`，`square: true`），**直接接现有 `Tiled Upscale Stitch`**，颜色匹配 / FFT 配准 / 色调拉齐 / 边缘黑边修复全部照用，没有新增拼回节点。
+  - 合的方式不需要照搬 SeedVR：它的「逐 tile 累加 + 计数归一化」与现有 Stitch 的「加权累加 + 权重归一化」等价，而 SeedVR 没有 tile 级配准（它是 VAE 内部、不存在内容漂移问题）。
+- **参数（与 Tiled Upscale 对齐，方便和 Qwen 链对接）**：`image` / `megapixels`（0 = 保持原尺寸）+ 可选 `upscale_model` / `tile_size`（切方、切大：默认 **2048 = 上限 = 训练切片 = 块最少**，显存吃不下自己填，**最小 512 最大 2048**，非 32 倍数按 `multiple` 就近取整）/ `overlap` / `multiple`（32 适配 Qwen）/ `max_growth`。小图（工作层短边不足 2048）边长自动退到工作层短边，不报错。
+- **成图尺寸怎么算（megapixels 与 tile_size 各管什么）**：`megapixels` **只决定成图尺寸**，`tile_size` **只决定切成几块**，两者互不影响。
+  - 边长倍数 `k = √(megapixels × 1e6 ÷ (输入宽 × 输入高))`，**输出 ≈ 输入宽高 × k**，长宽比与输入完全一致（比例误差只来自整数取整，≤1px）。
+  - 例：1088×1920（2.09MP）出 16MP → `k = √(16 ÷ 2.09) = 2.77` → **3011×5314**；同一张给 8MP → k=1.96 → 2131×3760。
+  - 记忆法：`k` 就是「面积放大倍数开根号」，所以 `4×` 面积 = `2×` 边长。
+  - 节点的 `width` / `height` 两个输出口就是算好的成图尺寸，可直接喂给下游尺寸参数；`report` 里也会写明。
+- **输出**：`tiles`（列表，块块同尺寸）、`stitcher`、`before`、`width`、`height`、`report` —— 名称与顺序同 `Tiled Upscale`。
+- **`max_growth` 干什么**：它是**工作层（模型参与重绘的分辨率）的上限闸门**，只封顶、不是目标。工作层 MP = `min(目标MP, max(单块MP, 原图MP × max_growth))`；被封顶时，超出部分由普通 lanczos 放大补齐（模型不再往里加细节）。单块 MP 兜底（2048² = 4.19MP）保证至少能切出一整块方 tile，所以 `max_growth` 只在 `原图MP × growth` 落在「单块MP ~ 目标MP」之间时才真正生效。例：1024×1536（1.57MP）出 32MP、tile 2048——growth=1/2 → 工作层 4.2MP（2 块）；4 → 6.3MP；8 → 12.7MP（6 块）；64 → 32MP（12 块）。调小省显存省时间但细节靠插值，调大更细但耗时随工作层暴涨，默认 8 够用、64 ≈ 关闭。
+- **安全边界**：`overlap` 最多吃到半个 tile（再大只会把块数翻成几百块、没有额外信息量）；总块数超过 144 时直接报错并提示「调大 tile_size 或降低 megapixels」，不硬跑。
+- **tile_size 怎么选**（边长完全交给你填，只给建议不改参数）：方块是必要条件、不是充分条件。同为 1088×1920 出 16MP，把方块边长从 512 排到 2048，**总采样量几乎不变（24.6~29.4MP）**，变的是块数与上下文：
+
+  | 边长 | 网格 | 块数 | 总采样量 | 实际重叠 |
+  |---|---|---|---|---|
+  | 512 | 8×14 | 112 | 29.4 MP | 155×143 |
+  | 768 | 5×9 | 45 | 26.5 MP | 208×200 |
+  | 1024 | 4×6 | 24 | 25.2 MP | 363×166 |
+  | 1536 | 3×4 | 12 | 28.3 MP | 800×277 |
+  | 2048 | 2×3 | 6 | 25.2 MP | 1088×416 |
+
+  块越小不省算力，却让「单块固定开销 × 块数」和接缝数成倍上涨，且每块看到的全局上下文更少（窄块缺上下文会脑补结构）。所以能在显存里放下就顶到 2048；要省显存一档一档降（1536 → 1024），别一步跳到 512。`tile_size` 不是 32 倍数时按 `multiple` 就近取整（填 1000 实际切 992），`report` 里写的是真实值。
+- **回归**：`devtests/test_tiled_square.py` 全绿——1357 组尺寸/MP/边长/重叠组合全部「方块、等大、落在图内、无空洞、首尾贴边、间距差 ≤1px」（另有 43 组超 144 块按预期拒绝）；`tile_size` 夹在 512~2048（填 4096 得 2048、填 128 得 512）；1088×1920 → 16MP 切 6 块 2048²、原样送回 Stitch 后与 `before` 平均差 0.0021；全 1 tile 拼回 min>0.999（全带渐变）、窄带路径无黑缝；overlap 夹到 side/2 与 144 块上限都有专项用例；现有 `Tiled Upscale` 网格快照仍为 1568×1440 / 8 块（未被改动）。
 
 ### Color Calibrator（节点键 `GemColorCalibrator`，显示名 Color Calibrator (ItsGemTools)）
 复刻 BlueBox `ColorCalibratorBlueBox`（zhoutingxi/ComfyUI-BlueBox，MIT）——**算法思路按原版实现，代码在本包内重写；原版节点零改动，两节点键名/显示名互不冲突、可同画布共存**。典型场景：`image_original` = 原图、`image_edited` = AI 改图（换脸 / 重绘 / 调色），把改图区域的颜色"校准回"原图观感，同时保留编辑内容：
@@ -248,6 +282,116 @@ Set Image Variable（key=my_image，image=任意 IMAGE）→ 串在流程中
 - **一处安全降级（真实启动下行为不变）**：原版在 import 时直接读 `PromptServer.instance`，没有服务器时（离线测试 / CI）会 AttributeError 把整个包带崩；这里先判空再注册路由。
 - **兼容性**：后端只用标准库 + PIL（缩略图），前端单文件内联、无 npm 依赖。
 
+### Image Gallery（节点键 `GemImageGallery`，显示名 Image Gallery (ItsGemTools)）
+本包自研的文件夹图片浏览器 + 图像源，与 `Image Folder`（批量出图流水线）互补：Gallery 负责"看得到、选得出、接得上"，Folder 负责"逐张跑工作流"。典型用途：在节点上直接浏览素材文件夹，把不同图片分别接到 Image Compare A/B、调色链、拼接节点等任意 image 入参。
+
+- **4 个 widget**：`source`（input / output）→ `folders`（已添加文件夹的 JSON 数组，空 = 根目录本身，面板 chips 管理）→ `subfolders` → `sort`（name / newest first / oldest first）。
+- **逐图独立输出槽**：前 `MAX_SLOTS`（24）个槽位 `img_1` … `img_24`，每张图保持原生分辨率单独出线；空位后端填 `None`。槽位由后端固定声明，前端不增不删（避免不同渲染模式下槽位数组代理不一致导致翻倍），img 槽右侧文字隐藏；利用原生槽位预留的 `pos`（节点局部坐标）字段，把圆点直接定位到对应缩略图右上角，空位槽圆点藏到节点外。末尾 4 个固定槽 `batch`（全部图片叠成 BHWC 批次，异尺寸双线性对齐到第一张）/ `mask`（批次 mask，最近邻对齐）/ `filename`（逗号拼接全部文件名）/ `count` 的圆点、文字与已有出线全部隐藏（`pos` 藏到节点外、清空名称标签、断开既有连线），右边缘不再露出固定槽点；后端契约与输出顺序保持不变。
+- **从缩略图直接拉线**：每张缩略图右上角的圆点即输出锚点；按下圆点热区时，DOM 覆盖层把真实指针事件（沿用活跃 pointerId）转发给画布，命中测试、起拖、连线收尾全部复用 ComfyUI 原生链路，不私摸拉线内部状态机。不同图片可分别连到不同节点，同一个槽原生支持一槽多连。超出 24 张的图片不单独开槽，统一从 `batch` 槽输出。面板之上另叠一层独立透明 2D canvas（`pointer-events:none`，不拦截热区），复用原生画布变换在图坐标系复刻贝塞尔，按节点矩形裁剪只补画被不透明面板盖住的**节点内段**——可直接看出线对应哪张图；节点外段完全交给原生 canvas，两段共用同一条曲线与槽位起点，边缘自然衔接；拖拽中的临时预览线（固定端落在本节点内）一并补画、节点外裁剪。随连线增删、节点 / 目标移动、画布缩放与拖拽实时重绘。
+- **面板交互**：顶部 chips 列出每个已添加文件夹（× 单独移除）；`−` / `+` 切换网格列数（1~3，列数偏好存 localStorage）；「添加文件夹」弹 input / output 目录树浏览层，选中追加进名单；浏览层优先向下展开，下方空间不足且按钮上方有空间时翻到按钮上方，不遮挡触发按钮；网格按列数全铺开、不滚动，IntersectionObserver 懒加载；单击仅做本地选中高亮（紫色描边 + 序号角标），不改变出线；状态行显示张数与独立出线 / 批次提示。
+- **状态持久化**：文件夹名单存 widget，随工作流保存 / 撤销 / API 调用；`onConfigure` 恢复槽位与名单，`onExecuted` 回执上次输出张数，`onRemoved` 清理监听与弹窗。
+- **命名隔离**：路由 `/itsgemtools/image_gallery/{folders,list,thumb}`、UI key `itsgemtools_image_gallery`、独立缩略图缓存、报错前缀 `Image Gallery (ItsGemTools):`、分类 `ItsGemTools/image`；已登记进淡紫主题白名单与中英双语表。
+- **安全边界**：只扫描 ComfyUI 的 input / output 目录，根目录之外的绝对路径在文本层拒绝，不做磁盘解析；与包内其它节点、AusBoss、ComfyUI 公共组件零耦合。
+- **兼容性**：后端只用标准库 + torch + PIL，前端单文件内联、无 npm 依赖。
+
+### Text Restore Batch（节点键 `GemTextRestoreBatch`，显示名 Text Restore Batch (ItsGemTools)）
+批量文字修复的"重绘 + 回贴"段：吃 `DETECT_GROUPS` 划出的文字块，逐块调用包内 `QwenRestorePipeline.restore_block` 用 Qwen-Image-2.1 Edit 重绘，再交 `GemTextPasteBack` 贴回原图。**所有参数默认值等价于旧行为**（`comfort_fit=False`、`comfort_split=False`），旧画布打开即照旧执行。
+
+- **舒适区适配（`comfort_fit`，默认关）**：开启后每块不再固定按 `tile_megapixels` 喂图，而是按"Qwen 看得清小字"的条件定尺寸——核心判据是**字高**（`min_glyph`，默认 64px ≈ 4 个 VAE latent 格；96px 更稳）、**面积**（`min_area`，默认 0.25MP）与**长边上限**（`max_long`，默认 2048，对齐 2.1 官方 2K 档）；`max_upscale`（默认 8.0）封顶放大倍数防糊图硬拉。**短边 `min_short`（默认 512）只做报告标注、不做硬约束**——窄条块若按短边硬拉会被放大十几倍反而失真。
+- **长宽比拆块（`comfort_split`，默认关）**：`max_ratio`（默认 2.0，须 ≤1.6~2.0）控制单块最大长宽比。超过就按 `_split_block` 沿文字行方向切片——`split_overlap`（默认 12px，实际取 `max(split_overlap, 字高×0.35)`）保证切片边缘有重叠，多行文本按行分别切片再拼回，行结构不丢。
+- **`max_ratio` 是唯一真正决定"修得清不清"的旋钮**：收小它会同时把两件事一起做到——**段更方 + 每段字更少**，而这两个正是 Qwen-Image-Edit 舒适区的两个独立正因子。实拍目录块（741×86 / 24 字）实测：`2.0` → 6 段、比例 1.60~1.79（偏扁）；`1.4` → 9 段、比例 **1.13~1.31**、每段约 5 字；`1.2` → 11 段更方但最慢。同一份实测里"整条目录（8.7:1、40 字）偏糊、切一半（3.8:1、12 字）明显清楚"——说明不需要额外的字数上限参数，比例收窄本身就压住了字数（作者实测 `max_chars` 型约束在现有算法下永远触发不到，故未引入）。一整条 1300×150 在 `1.4` 下会被切到 12 段（段数上限）顶格。
+- **为什么必须拆块（偏移的真正来源）**：`restore_block` 内部走 `GemTiledUpscale`，其 `enforce_qwen_tile_limit` 会把 tile 长宽比钳到 **1.6:1**、单块上限 **4.6MP**。于是一个 8:1 的超宽块会被内部自动切成多个 ≈1.6:1 的 tile，而**每个 tile 拿到的都是同一段完整 `inject` 文本**——模型于是在每个 tile 里把整段字重写一遍，表现为字串行、整体偏移。只在块层缩放解决不了，必须**先在块层把长宽比拆到 ≤`max_ratio`**、让每个子段只拿自己那段字（拆块时 `inject` 按子段切分）。这是"偏移修了又犯"的机制性根因，不是比例无解。
+- **拆块后省一次大图中间态**：`comfort_fit` 开启时 `big = crop` 不再先 resize，目标像素交给 split 内部等比规划，少一份中间大图。
+- **空段跳过**：拆出的子段若判不出文字（`inject` 为空），`status="skip"`，主循环直接跳过——不重绘、不贴回，避免空 inject 把字抹掉。
+- **报告格式**：每个块一行 `{bid}\trestored\t{W}x{H} mpX.XX\t{inject}`；拆过块的加一行 `{bid}\tsplit\tN 段 / 原比例 x:1`；触发软约束时附 `{bid}\twarn\t{...}`（如 `short<512`，窄条正常现象）。接 `Show Text (ItsGemTools)` 直接看。
+- **参数**：`scale`（检测层放大）、`seed`、`steps`（默认 30；简单局部 4~8、难细节 30 收敛）、`cfg`（默认 3.0；cfg=1 时 ComfyUI 跳过负向条件，小字/数字建议 2~3）、`denoise`、`sampler_name` / `scheduler`（euler / simple）、`tile_megapixels`（默认 3.6）、`overlap`（默认 256）、`keep_colors`（默认 1）、`max_align_shift`（默认 64px，配准允许最大平移）、`clip_name` / `unet_name` / `vae_name`（三模型可在节点上切换，已连线时以下游连线为准）、`positive_prompt` / `instruction` / `negative_prompt`（可由上游 QwenVL 看图生成后接入）、`comfort_fit` / `comfort_split` / `max_ratio` / `split_overlap` / `min_short` / `min_area` / `max_long` / `min_glyph` / `max_upscale`（舒适区九参，见上）。
+- **前端提示**：`seed` 之后 ComfyUI 前端会强制补一个 `control_after_generate`，所以画布 `widgets_values` 是 **27 位**（后端 schema 26 个 widget）；API 调用不受影响（API 是按键名传值）。
+
+### Blocks Plan（节点键 `GemBlocksPlan`，显示名 Blocks Plan 切片规划 (ItsGemTools)）
+
+只切块、不重绘的"切片侦察"节点。切块本来是 `Text Restore Batch` 内部的一步，跑一次要加载模型、等重绘，切片对不对来不及看；这个节点把切块与尺寸估算剥出来，纯计算、秒级返回。
+
+| 输入 | 说明 |
+|---|---|
+| `image` | 源图，必须与 detect / brain 同一张 |
+| `blocks` | 接 Brain 的 `blocks`（看全量）或 Filter 的 `ok_blocks`（看要修的） |
+| `split` | 开 = 超线才切；关 = 整块带走 |
+| `max_ratio` | 容忍线，默认 **3.7（33:9）**。没超就不切也不做二次调整；超了才沿长边切，切到每段都不超它即止 |
+| `split_overlap` | 相邻段重叠像素，实际取 `max(本值, 0.35×字高)` |
+| `fit` | 开 = 估算目标喂图尺寸（字高≥64 / 面积≥0.25MP / 长边≤2048 / 最多 8×），不影响切不切 |
+
+**字数与字号都不参与切的判断**，段数只由"每段不超过 `max_ratio`"决定。旧版按字数卡段数会把长条切成 2~3 字的碎块，每块放大到上限也凑不够面积，等于把糊图交给模型 —— 已拿掉。
+
+输出 `blocks`（可直接交 RestoreBatch 重绘，用的是同一套 `_split_block`，口径一致）、`preview`（切片联系表，标签带 `k放大倍数->目标宽高`）、`plan`（一段一行的文字明细，含 inject 原文）。
+
+明细末尾会自动给出三条诊断：`r>1.6`（多 tile 风险）段数、`短边<512` 段数、**面积不足段数**（放大到上限仍够不到 `min_area`），并按 `min_area/(段高²×max_upscale²)` 反推"这批块的 `max_ratio` 至少要多少"。
+
+> 面积不足是最要命的一种碎：`30x32` 的段放大 8× 只有 `240x256 = 0.06MP`，距 0.25MP 差 4 倍，等于把糊图交给模型。小字图（字高 <64px）正确的做法是**先整体预放大 2~4 倍再检测**，而不是把 `max_ratio` 一降再降。
+
+### Image From Path（节点键 `GemImageFromPath`，显示名 Image From Path (ItsGemTools)）
+
+按绝对路径直读一张图，支持 UNC 共享路径（`\\192.168.0.205\projects\...\a.png`），绕开 `LoadImage` 只能从 input 目录挑文件的限制。输出 `image` 与 `path_used`；路径不存在时抛出带完整路径的错误，不会静默返回空图。
+
+### Blocks Preview（节点键 `GemBlocksPreview`，显示名 Blocks Preview (ItsGemTools)）
+批量修字流的"透视镜"：把任意阶段的 `DETECT_GROUPS` 画成一张能看的图，专治"知道效果不好但不知道坏在哪一环"。纯 PIL 绘制，不加载模型、不写盘，接 `Preview Image` / `Preview Any` 即可查看。
+
+- **`sheet`（默认）**：把每块从原图裁出来、等比缩到统一高度拼成联系表，每格标注 `{id} {宽}x{高} r{长宽比} c{字数}`，`skip` 段单独标。**看的是"这块够不够方、字够不够少"**——Qwen 舒适区的两个正因子一眼可见。
+- **`overlay`**：在源图上画红框 + 黑底黄字编号，看漏检、串块、框是否贴住文字、跨段是否串到隔壁。
+- **`both`**：上下拼成一张，位置与内容对照着看。
+- **`max_blocks`**（默认 24）：块多时先看前 N 块（按从上到下、从左到右排序）；**`cols`**（默认 0 = 自动，块少 2 列 / 中等 3 列 / 多则 4 列）。
+- **典型接法**：`LoadImage → 本节点 blocks`（看检测原始块）、`GemTextBrainRecognize.blocks`（看识字后的块）、`GemTextBlockFilter.ok_blocks`（看真正送进重绘的块）。三段各挂一个，就能把"检测错 / 识字错 / 过滤错 / 重绘错"当场分开。
+- **排错口诀**：框错（overlay）→ 调检测；字数错（sheet 的 c）→ 换识字模型或加纠错；段太扁（sheet 的 r）→ 收小 `max_ratio`；块都正常但结果字错 → 提 `steps` 或降 `cfg`。
+
+### 遮罩生长羽化（节点键 `GemMaskGrowBlur`，显示名 遮罩生长羽化 (ItsGemTools)）
+
+复刻 comfyui-kjnodes 的 `GrowMaskWithBlur`（分类 `KJNodes/masking`）——**粉丝不用为了一个 grow+blur 再装整个 KJNodes**。参数名、默认值、双输出口与上游逐项对应，画布上把原节点换成这个不用重接线。
+
+- **参数（与上游一一对应）**：`mask` → `expand`（正=外扩、负=收缩，单位像素）→ `incremental_expandrate`（每帧再递增多少，做生长动画）→ `tapered_corners`（开=十字核菱形边，关=方块核直角边）→ `flip_input` → `blur_radius` → `lerp_alpha` / `decay_factor`（帧间平滑，不做视频保持 1.0）→ `fill_holes`。输出 `mask` / `mask_inverted`。
+- **快路径（`tapered_corners` 关）**：方块核 grow n 像素在形态学上等于"更大方块核"，所以直接用横向 `(2n+1)` 取最大 + 纵向 `(2n+1)` 取最大两次算完，结果与上游逐像素步进**逐位相同**，但**耗时与 n 无关**。实测 1080p 单帧：`expand=100` 上游 30.7ms → 本包 2.8ms（11×），`expand=300` 上游 91.8ms → 3.8ms（24×）。
+- **十字核（`tapered_corners` 开，默认）**：菱形不能这样拆，仍按逐像素步进（与上游同形），但先把运算裁到"遮罩包围盒 + 一个 expand 余量"再贴回全图——主体只占画面一小块时（绝大多数抠图场景）耗时按包围盒面积缩，不按整图算。
+- **语义细节照抄上游**：窗外界按"背景"处理（膨胀不越出画面边缘）、收缩时画面外按"前景"处理（边缘不被啃）；`fill_holes` 用同一套 `scipy.ndimage.binary_fill_holes`；`blur_radius` 用同一套 PIL 高斯，保证同参数下与 KJ 节点输出一致。
+- **回归**：与 kornia 版上游算法逐参数对拍 13 组（expand 0/±6/±5/40、tapered 开关、blur 7.5、fill_holes、incremental、lerp/decay、flip），`mask` 与 `mask_inverted` maxdiff 全为 0（脚本见 `devtests/test_mask_grow_parity.py`、`devtests/bench_mask_grow.py`）。
+- **兼容性**：零新增依赖（torch + numpy + scipy + Pillow，均在本包 requirements / ComfyUI 自带）。
+
+### SDMatte 精细抠像（节点键 `GemSDMatte`，显示名 SDMatte 精细抠像 (ItsGemTools)）
+
+复刻 ComfyUI-RMBG 的 `AILab_SDMatte`（分类 `🧪AILab/🧽RMBG`）——**粉丝不用装整包 RMBG 也能出软边 alpha**。分工与上游一致：SAM3 / BiRefNet 给"范围"，SDMatte 出"边界"。
+
+- **模型代码随包 vendor**：`third_party/sdmatte/`（约 36KB，SDMatte 元模型 + CustomUNet + 注意力改造），已去掉 Florence / SAM / YOLO / 训练分支，只剩 matting 一条链；相对上游只改了两处——目录扁平化、去掉硬编码 `.cuda()` 改跟模型设备，算法与权重键名未动。
+- **权重复用**：仍是 `models/RMBG/SDMatte/SDMatte.safetensors`（约 4.85GB），装过 RMBG 的直接复用；缺文件时按需 `snapshot_download` 补齐（只拉当前变体），国内可用 `HF_ENDPOINT=https://hf-mirror.com`。
+- **参数（与上游对齐）**：`image` + `mask`（白=前景、黑=背景；不接就退化成全图前景）、`model`（SDMatte / SDMatte_plus）、`device`（Auto/CPU/GPU）、`process_res`（1024 快 / 1536 细）、`transparent_object`（玻璃/纱/水花勾上）、`mask_refine`（关=保留原生软 alpha）、`sensitivity`、`mask_blur`、`mask_offset`、`invert_output`、`unload_model`、`background`（Alpha / Color）、`background_color`。
+- **输出三口**：`IMAGE`（Alpha 为 RGBA，Color 为实底 RGB）、`MASK`（alpha 单通道）、`MASK_IMAGE`（遮罩可视化）。
+- **显存策略沿用上游**：fp16 autocast + `SlicedAttnProcessor(slice_size=1)`，长边 1536 也不炸；`unload_model` 显式回收。
+- **回归**：同权重同参数、同一张 1023×444 输入 + 范围遮罩，与原节点 `MASK` maxdiff = 0.003922（**1/255**，fp16 缩放路径的量化差）、`IMAGE` RGB maxdiff = **0**（脚本见 `devtests/test_sdmatte_parity.py`）。
+- **依赖**：`diffusers`（已写进 requirements.txt，纯 Python 包，不动 torch / transformers 版本）；缺 `diffusers` 时节点抛中文提示而不是整个包加载失败。
+
+### 边长倍数裁剪（节点键 `GemSizeMultipleCrop`，显示名 边长倍数裁剪 (ItsGemTools)）
+
+上游常见做法是"缩放到倍数"或"补边到倍数"——缩放会糊、补边会多出一圈假像素。本节点只做减法：**把不满足倍数的那点余数直接切掉**，画面内容一个像素都没动。
+
+- **规则**：宽、高各自 `边长 mod a`；余数为 0 的那条边**完全不动**，有余数的边切掉余数、保留 `边长 - 余数`（必为 a 的整数倍）。
+- **切哪一侧（`position`）**：`左上`=切右/下、`右上`=切左/下、`左下`=切右/上、`右下`=切左/上、`四周居中`=上下左右各切一半（奇数余数多出的 1px 给右/下）。宽高同用一个基准，不会出现"一边切左一边切右"。
+- **`info` 文字口**：`1023×769 → 1016×768 ｜ 倍数 8 ｜ 四周居中：宽左3 右4，高下1`。接 `PreviewAny` 就能在界面上直接看到切了多少；已满足倍数时写"未处理"。
+- **安全边界（不会给你挖坑）**：`a ≤ 1` 原样输出；某条边比 a 还短时该边**保持原样**并在 info 里点名（绝不裁出 0 像素）；已经满足倍数时**零拷贝**直出输入张量，不额外占显存。
+- **批次友好**：`[H,W,C]` 单帧、`[B,H,W,C]` 批次/视频帧都吃，同批共用一套裁剪窗，帧间不会跳。
+- **典型接法**：`LoadImage → 边长倍数裁剪(32) → VAEEncode`、分块放大链前面挂一个、H3/MiniMax 之类要求 32 倍数的入口前挂一个；切掉的是边缘残条，对构图几乎无感。
+- **回归**：`devtests/test_size_multiple_crop.py`（五方向逐像素比对 + 随机 300 组 × 5 方向）；临时实例 API 实跑 100×53 → 96×48。
+
+### 选项开关（节点键 `GemOptionSwitch`，显示名 选项开关 (ItsGemTools)）
+
+上游同类节点（rgthree 的 `Any Switch`、KJNodes 的 `Any Switch (AnyType)`、Impact 的 `Switch (Any)`）都是**先有多个输入口、再挑一个往下传**——必须先连 2～N 根线才能用。本节点反过来：**没有输入口，值直接写在节点里**，一个选项就是一套完整参数，切换选项等于切换整套预设。
+
+- **结构**：`option_config`（隐藏的 JSON 字符串）里存一份 `types[]` + `options[]`；`types` 是**按位置共享**的一份类型表，`options[i].values[j]` 与 `types[j]` 一一对应——这就是"同位置类型必须一致"的强制点：改第 2 位的类型，所有选项的第 2 位一起变，不可能出现 A 选项是整数、B 选项是小数还往同一个口送。
+- **编辑面板**（节点上的 `⚙ 编辑选项` 按钮）：选项下拉 + `＋ 选项` / `+ copy` / `－ 删除`（1～10 个）+ 名称输入，下面按位置列出 `# / 名称 / 类型 / 值`，底栏 `值个数 − N ＋`（1～20）。切到 `BOOLEAN` 时该位置的值控件直接变成 `true / false` 下拉，不用手打。
+- **`+ copy` 一键复制**：复制当前选项的全部值（类型按位置共享，天然一致），新选项名在原名后加 `_copy` 并自动切到新选项；同名已存在就补 `(2)`、`(3)`，连点也不会叠成 `a_copy_copy_copy`（复制前会先剥掉已有的 `_copy (n)` 后缀）。复制出来的选项只是面板里的草稿，点「保存」才落到 `option_config`。
+- **值名称（`labels[]`）**：每个值位置一个名字，同样按位置共享、所有选项共用一套，保存后直接成为该输出口在画布上的显示名（没填就退回默认「值1 / 值2 …」，跟随界面语言）。名字留空 = 用默认；长度上限 40 字；两个位置重名会让端口分不清，保存时当场拦下并指出是哪两位冲突。
+- **类型只开放字面量五种**：`INT / FLOAT / STRING / BOOLEAN / ANY`。`IMAGE / MASK / LATENT` 这类对象类型在"无输入"的前提下产不出值（没有上游喂它），所以不提供——要传图请照常用 `Set/Get Image Variable` 或直接连线。
+- **输出口自动伸缩**：后端固定声明 20 个 `AnyType`（`*`）输出口（v3 `io.Schema` 不支持动态输出，20 是配置上限），前端按 `值个数` 裁掉多余的并逐个改写 socket 类型，画布上看到的口数与类型永远跟配置一致；`ANY` 位在后端自动判成数字 / 布尔 / 字符串。
+- **保存前体检，不悄悄改你的东西**：某位的值与类型不匹配（INT 位填 `1.5`）、选项名称重复、值名称重复、选项名称为空，面板底栏直接给中文原因并停在原地；减少值个数时如果被砍掉的输出口还连着线，会先提示"再点一次保存确认"，**不用原生 confirm 弹窗**（原生弹窗会卡住整个页面）。
+- **后端兜底**：配置 JSON 坏掉 → 回退默认配置；选项超 10 / 值超 20 → 截断；值不够 → 按类型补默认值；重名（手改 JSON 才会出现）→ 自动补 `(2)`；提交阶段 `validate_inputs` 再拦一次坏值，报错文案形如 `[选项开关] 配置有问题：选项1「x」第 1 个值（INT）："1.5"不是整数`。
+- **典型接法**：`KSampler(steps/seed/cfg)` 三个口各接一个选项开关，做"草稿 / 正常 / 精修"三档；或把 `STRING` 提示词按位置切段，一个开关同时切正负提示词与采样参数。
+- **回归**：函数级自检（坏 JSON 回退、30 类型截断到 20、重名补后缀、五种类型强转、`execute` 返回 20 元组、无 `labels` 的老配置照常读、`labels` 补齐/截断/去重/长度上限、`labels` 写成非列表不炸）+ 临时实例 API 实跑（选「大」→ `['1024','0.9','world','False']`；选「小」→ `['512','0.5','hello','True']`；INT 位填 `1.5` → 提交被拦并给出中文原因）；前端编辑面板在最小桩环境里逐项点过（加/删选项、达到 10 / 20 上限后按钮置灰、改类型换控件、非法值/选项重名/值重名拦截、改值名称后输出口标签跟随、清空名称回落默认、减线二次确认、保存后输出口跟随）。
+
 ## 中英双语
 
 - 节点标题与 Image Compare 面板按钮跟随 ComfyUI 界面语言自动切换（Settings → Language 选简体中文即显示中文）。
@@ -268,14 +412,17 @@ Set Image Variable（key=my_image，image=任意 IMAGE）→ 串在流程中
 | Set Image Alpha / Set Masked Alpha | torch | ComfyUI 自带 |
 | Color Calibrator | torch / numpy / **scipy（可选）** | `expand` > 32px 时用 scipy 半分辨率 EDT 加速膨胀；**未装 scipy 时自动退化为 GPU max_pool，结果一致、仅大半径略慢** |
 | Image Crop By Mask | torch | 纯索引裁切，ComfyUI 自带 |
+| Size Multiple Crop（边长倍数裁剪） | torch | 纯索引裁切，零额外依赖 |
 | Image Folder（批量出图） | 标准库 / PIL | 后端列目录、排序、读图、缩略图（PIL 由 ComfyUI 自带）；缩略图落盘缓存；前端单文件内联 |
+| Image Gallery（多图加载预览） | torch / 标准库 / PIL | 后端列目录、排序、读图、批次对齐与缩略图；前端单文件内联 |
 | Before/After Preview | torch | ComfyUI 自带 |
 | Image Compare A/B | 前端内联 | 面板预览纯浏览器 JS，零依赖 |
 | Label | 前端内联 | 前端画布自绘、双击编辑；后端仅注册空实现类，不参与执行 |
+| Option Switch（选项开关） | 标准库 / json | 纯字符串配置解析 + 类型强转，零额外依赖 |
 
 ### 前端依赖
 
-无。7 个前端扩展（自动刷新 / 色条、对比面板、外观主题、双语、Label 标签、Set/Get 变量菜单、批量出图相册）全部内联自包含，**不安装任何 npm 包**。
+无。所有前端扩展（自动刷新 / 色条、对比面板、外观主题、双语、Label 标签、Set/Get 变量菜单、批量出图相册、选项开关面板）全部内联自包含，**不安装任何 npm 包**。
 
 ### scipy 需要装吗？
 

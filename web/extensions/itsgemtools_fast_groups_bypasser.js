@@ -138,8 +138,9 @@ function makeBoundsCache() {
 function groupRect(group) {
     if (!group) return null;
     try {
-        const b = group.bounding;
-        if (b && b[2] > 0 && b[3] > 0) return b;
+        // 新版 litegraph 组用 bounds（复数），旧版/兼容字段用 bounding；两者都退一份标准 [x,y,w,h]
+        const b = group.bounds || group.bounding;
+        if (b && b[2] > 0 && b[3] > 0) return [b[0], b[1], b[2], b[3]];
     } catch (e) { /* 忽略 */ }
     const p = group._pos || group.pos || [0, 0];
     const s = group._size || group.size || [0, 0];
@@ -203,10 +204,18 @@ function collectGroups(node) {
         }
     } catch (e) { /* 忽略：拿不到子图就只列主图 */ }
 
-    let groups = all.filter((g) => g && typeof g.title === "string");
+    // 严格真组校验：标题是字符串还不够，节点对象也可能带 title；显式排除带节点特征
+    // （type / inputs / outputs）的对象，防止任何节点被误当成一行开关。
+    const isLikelyGroup = (g) => {
+        if (!g || typeof g.title !== "string") return false;
+        if (g.type || g.inputs || g.outputs) return false;
+        return true;
+    };
+    let groups = all.filter(isLikelyGroup);
 
-    // 只看当前画布所在的图
-    if (props[P_ALL_GRAPHS] === false) {
+    // 默认只看当前画布所在的图；showAllGraphs 打开后才把子图内部的组也列出来
+    const showAll = !!props[P_ALL_GRAPHS];
+    if (!showAll) {
         let current = app.graph;
         try {
             const viaCanvas = app.canvas?.getCurrentGraph?.();
@@ -471,7 +480,7 @@ class GemFastGroupsBypasser extends LGraphNode {
             [P_COLORS]: "",
             [P_TITLE]: "",
             [P_NAV]: true,
-            [P_ALL_GRAPHS]: true,
+            [P_ALL_GRAPHS]: false,
             [P_SORT]: "position",
             [P_ALPHA]: "",
             [P_RESTRICT]: "default",
@@ -647,7 +656,7 @@ class GemFastGroupsBypasser extends LGraphNode {
         <li><strong>Properties（右键 → 属性）</strong>：
           <code>matchTitle</code> 只保留标题匹配的组（支持正则，如 <code>放大|缩小</code>）；
           <code>matchColors</code> 只保留指定颜色的组（逗号分隔，如 <code>#3f789e,red</code>）；
-          <code>showAllGraphs</code> 是否包含子图里的组；
+          <code>showAllGraphs</code> 默认关闭，只列当前画布可见的组；打开后才把子图内部的组也列进来；
           <code>sort</code> 排序方式（position / alphanumeric / custom alphabet）；
           <code>customSortAlphabet</code> 自定义排序字母表；
           <code>toggleRestriction</code> 最多/始终只有一个组启用。

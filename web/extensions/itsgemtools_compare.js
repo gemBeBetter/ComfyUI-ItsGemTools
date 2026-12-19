@@ -10,7 +10,9 @@ import { app } from "../../../scripts/app.js";
 const NODE_NAME = "ItsGemImageCompare";
 const PANEL_WIDGET = "itsgem_compare_panel";
 const CAPTION_HEIGHT = 24;
-const PANEL_MIN_HEIGHT = 144 + CAPTION_HEIGHT;
+const TOPBAR_HEIGHT = 20; // 预览区上方独立条（底色切换），不压画面
+const TOPBAR_GAP = 6;     // root 多一层子元素多出的一段 gap
+const PANEL_MIN_HEIGHT = 144 + CAPTION_HEIGHT + TOPBAR_HEIGHT + TOPBAR_GAP;
 const WIDGET_FRAME = 20;
 const BADGE_WIDTH = 22;
 const BRAND = "#c4a6ff"; // 淡紫（本包统一主题色，区分 AusBoss 的青绿）
@@ -28,7 +30,7 @@ function responsivePreviewHeight(widthValue, minimum = 112, maximum = 420) {
 }
 const DEFAULT_NODE_SIZE = [
     420,
-    responsivePreviewHeight(420, 132, 520) + 12 + CAPTION_HEIGHT + 60,
+    responsivePreviewHeight(420, 132, 520) + 12 + CAPTION_HEIGHT + 60 + TOPBAR_HEIGHT + TOPBAR_GAP,
 ];
 
 // ---------- 纯逻辑（来自 compare.mjs，内联） ----------
@@ -168,7 +170,18 @@ function ensureCompareCss() {
     style.id = CSS_ID;
     style.textContent = `
 .itsgem-compare-root{box-sizing:border-box;width:100%;height:100%;display:flex;flex-direction:column;gap:6px;padding:2px 6px 6px;color:#d8eeee;font:11px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;overflow:hidden;}
-.itsgem-compare-stage{position:relative;flex:1 1 auto;min-height:112px;overflow:hidden;border:1px solid rgba(196,166,255,.38);border-radius:6px;background:#000;box-shadow:inset 0 0 0 1px rgba(255,255,255,.025);touch-action:none;}
+.itsgem-compare-stage{position:relative;flex:1 1 auto;min-height:112px;overflow:hidden;border:1px solid rgba(196,166,255,.38);border-radius:6px;background-color:#171320;box-shadow:inset 0 0 0 1px rgba(255,255,255,.025);touch-action:none;}
+.itsgem-compare-stage.bg-checker{background-color:#171320;background-image:repeating-conic-gradient(#1c1724 0% 25%,#2b2537 0% 50%);background-size:16px 16px;}
+.itsgem-compare-stage.bg-black{background-color:#000;background-image:none;}
+.itsgem-compare-stage.bg-white{background-color:#fff;background-image:none;}
+.itsgem-compare-stage.bg-white.is-empty .itsgem-compare-status{color:#4b4658;background:rgba(255,255,255,.78);}
+.itsgem-compare-bgswitch{display:flex;justify-content:flex-end;align-items:center;gap:4px;flex:none;height:20px;padding-right:2px;}
+.itsgem-compare-bgswitch button{box-sizing:border-box;width:18px;height:18px;padding:0;border-radius:4px;border:1px solid rgba(255,255,255,.22);background:transparent;cursor:pointer;overflow:hidden;line-height:0;}
+.itsgem-compare-bgswitch button.bgsw-checker{background-color:#fff;background-image:repeating-conic-gradient(#000 0% 25%,transparent 0% 50%);background-size:16px 16px;border-color:rgba(255,255,255,.4);}
+.itsgem-compare-bgswitch button.bgsw-black{background:#000;}
+.itsgem-compare-bgswitch button.bgsw-white{background:#fff;border-color:rgba(0,0,0,.28);}
+.itsgem-compare-bgswitch button:hover{box-shadow:0 0 5px rgba(255,255,255,.35);}
+.itsgem-compare-bgswitch button.active{box-shadow:0 0 8px rgba(196,166,255,.75);filter:brightness(1.12);}
 .itsgem-compare-stage img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;user-select:none;-webkit-user-drag:none;}
 .itsgem-compare-stage.is-empty img{visibility:hidden;}
 .itsgem-compare-seam{position:absolute;top:0;bottom:0;z-index:2;width:1px;margin-left:-0.5px;background:${BRAND};box-shadow:0 0 4px rgba(196,166,255,.55);opacity:0;pointer-events:none;}
@@ -195,6 +208,24 @@ function getMode(node) {
     node.properties ??= {};
     node.properties.itsgem_compare_mode = normalizeCompareMode(node.properties.itsgem_compare_mode);
     return node.properties.itsgem_compare_mode;
+}
+
+// 预览底色：棋盘（看透明）/ 黑 / 白，选择结果存进节点 properties 随工作流保存。
+const BACKGROUNDS = ["checker", "black", "white"];
+
+function getBackground(node) {
+    node.properties ??= {};
+    const value = node.properties.itsgem_compare_bg;
+    return BACKGROUNDS.includes(value) ? value : "checker";
+}
+
+function applyBackground(state) {
+    const bg = getBackground(state.node);
+    state.stage.classList.remove("bg-checker", "bg-black", "bg-white");
+    state.stage.classList.add(`bg-${bg}`);
+    for (const [key, button] of Object.entries(state.bgButtons || {})) {
+        button.classList.toggle("active", key === bg);
+    }
 }
 
 function refreshLang(state) {
@@ -281,6 +312,24 @@ function buildPanel(node) {
     identityLeft.textContent = "A";
     identityRight.textContent = "B";
     identity.append(identityLeft, identityRight);
+    // 右上角底色切换：棋盘（看透明）/ 黑 / 白
+    const bgSwitch = document.createElement("div");
+    bgSwitch.className = "itsgem-compare-bgswitch";
+    const bgButtons = {};
+    // 色块直接用样式表达：棋盘 / 黑底紫框 / 纯白，三格外部尺寸统一 18×18。
+    for (const [key, title] of [
+        ["checker", T("棋盘格背景（便于辨认透明区）", "Checkerboard background (shows transparency)")],
+        ["black", T("纯黑背景", "Solid black background")],
+        ["white", T("纯白背景", "Solid white background")],
+    ]) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = `bgsw-${key}`;
+        button.title = title;
+        button.setAttribute("aria-label", title);
+        bgButtons[key] = button;
+        bgSwitch.append(button);
+    }
     const tools = document.createElement("div");
     tools.className = "itsgem-compare-tools";
     const slideButton = makeToolButton(T("滑动", "SLIDE"), T("滑动：分割线跟随指针移动，逐步揭示 B 图", "Slide: divider follows the pointer to reveal image B"));
@@ -293,7 +342,8 @@ function buildPanel(node) {
     const footer = document.createElement("div");
     footer.className = "itsgem-compare-footer";
     footer.append(caption, tools);
-    root.append(stage, footer);
+    // 底色切换放在预览区上方的独立条里：不进 stage，避免压住画面/徽标。
+    root.append(bgSwitch, stage, footer);
 
     const widget = node.addDOMWidget(PANEL_WIDGET, "itsgem_compare", root, {
         serialize: false,
@@ -313,11 +363,12 @@ function buildPanel(node) {
     const abort = new AbortController();
     const state = node.__itsgemCompare = {
         node, root, stage, imageA, imageB, seam, status, caption, identity, identityLeft, identityRight,
-        slideButton, aButton, bButton,
+        slideButton, aButton, bButton, bgSwitch, bgButtons,
         widget, abort, refs: null, fraction: 1, loaded: 0, showingB: false, seamVisible: false,
     };
     applyClip(state);
     updateModeButtons(state);
+    applyBackground(state);
 
     const signal = abort.signal;
     // 滚轮不被预览区吞掉：LiteGraph 的 wheel 监听绑在 <canvas> 元素自身上
@@ -336,6 +387,7 @@ function buildPanel(node) {
     };
     // passive:false —— processMouseWheel 内部要 e.preventDefault()
     root.addEventListener("wheel", forwardWheelToCanvas, { signal, passive: false });
+
     // 中键拖动画布：与滚轮同源。LiteGraph 的 pointerdown/move/up 同样只绑在
     // <canvas> 元素上（bindEvents），指针落在 DOM 面板上时中键一点反应都没有。
     // 参照 AusBoss 的 canvas_passthrough（js/shared/canvas_passthrough.mjs +
@@ -412,10 +464,21 @@ function buildPanel(node) {
         }, { signal });
     }
 
+    for (const [key, button] of Object.entries(bgButtons)) {
+        button.addEventListener("click", (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            node.properties ??= {};
+            node.properties.itsgem_compare_bg = key;
+            applyBackground(state);
+            node.setDirtyCanvas?.(true, true);
+        }, { signal });
+    }
+
     stage.addEventListener("pointermove", (event) => {
         // 中键拖动转交画布时不让分割线跟着乱动
         if (forwardedPointer !== null) return;
-        if (tools.contains(event.target)) return;
+        if (tools.contains(event.target) || bgSwitch.contains(event.target)) return;
         if (!state.refs || getMode(node) !== "slide") return;
         const rect = stage.getBoundingClientRect();
         state.fraction = slideFraction(event.clientX, rect.left, rect.width);
@@ -467,6 +530,7 @@ app.registerExtension({
             queueMicrotask(() => {
                 const state = buildPanel(this);
                 state.showingB = this.properties?.itsgem_compare_side === "B";
+                applyBackground(state);
                 if (getMode(this) === "toggle") applyToggle(state);
                 else updateModeButtons(state);
             });

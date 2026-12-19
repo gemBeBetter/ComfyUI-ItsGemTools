@@ -24,7 +24,13 @@ const NODE_NAMES = {
     "GemColorCalibrator": { zh: "颜色校准（原图参考）", en: "Color Calibrator (ItsGemTools)" },
     "GemImageCropByMask": { zh: "按遮罩裁切（图像）", en: "Image Crop By Mask (ItsGemTools)" },
     "GemImageFolder": { zh: "批量出图（文件夹）", en: "Image Folder (ItsGemTools)" },
+    "GemImageGallery": { zh: "多图加载预览", en: "Image Gallery (ItsGemTools)" },
     "Fast Groups Bypasser (ItsGemTools)": { zh: "按组开关", en: "Fast Groups Bypasser (ItsGemTools)" },
+    "GemMaskGrowBlur": { zh: "遮罩生长羽化", en: "Mask Grow & Blur (ItsGemTools)" },
+    "GemSDMatte": { zh: "SDMatte 精细抠像", en: "SDMatte Matting (ItsGemTools)" },
+    "GemSizeMultipleCrop": { zh: "边长倍数裁剪", en: "Size Multiple Crop (ItsGemTools)" },
+    "GemOptionSwitch": { zh: "选项开关", en: "Option Switch (ItsGemTools)" },
+    "GemLoraStack": { zh: "LoRA 堆栈", en: "LoRA Stack (ItsGemTools)" },
 };
 
 function detectLang() {

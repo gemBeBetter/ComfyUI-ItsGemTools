@@ -1,0 +1,28 @@
+ItsGemTools · 第三方代码说明（SDMatte）
+=====================================
+
+第三方目录: third_party/sdmatte/
+用途: 供 GemSDMatte 节点做高精度 alpha 抠像（SDMatte 出"软边"）
+
+上游来源
+--------
+模型与推理代码: https://github.com/vivoCameraResearch/SDMatte
+  本目录内的 meta_arch.py（模型定义/前向）与 replace.py（CustomUNet、注意力改造）
+  取自上游代码，仅做目录结构整理，并把硬编码 .cuda() 改为跟随模型设备。
+整合层实现: https://github.com/AILab-AI/ComfyUI-RMBG（GPL-3.0）
+  原 AILab_SDMatte 节点是"薄包装 + 模型代码 vendor"的结构，本包沿用同样的
+  做法，但包装层（输入输出、下载、显存处理）为本包自行编写的精简实现，
+  不复制其源码。
+
+模型权重
+--------
+Hugging Face: https://huggingface.co/1038lab/SDMatte
+  SDMatte.safetensors      约 4.85 GB（标准版）
+  SDMatte_plus.safetensors 高质量版
+  以及 scheduler / text_encoder / tokenizer / unet / vae 的配置与 tokenizer 词表。
+权重由节点在首次运行时自动下载到 ComfyUI/models/RMBG/SDMatte/（可用 ComfyUI-Manager 的模型下载器预装）。
+
+许可
+----
+本包整体 GPL-3.0。第三方代码的许可与引用条款以各自上游仓库为准；
+若上游许可与本包不一致，以上游仓库声明为准，本目录仅作运行期依赖使用。

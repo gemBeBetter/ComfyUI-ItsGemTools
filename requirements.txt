@@ -1,0 +1,27 @@
+# ============================================================
+# ItsGemTools 运行依赖
+# ------------------------------------------------------------
+# torch / torchvision / numpy / Pillow / aiohttp / safetensors 由
+# ComfyUI 主环境自带，这里不重复列出，避免 Manager 强制升级造成版本冲突。
+#
+# 主节点常用、基础环境可能缺失的通用库（轮子好装、体积小）：
+opencv-python-headless>=4.8
+scipy>=1.10
+# GemSDMatte 抠像需要（纯 Python 包，不动 torch / transformers 版本）：
+diffusers>=0.25.0
+
+# ------------------------------------------------------------
+# 可选增强：仅在使用对应节点时才需要。
+# 包内对这些库均为“函数内惰性导入”，缺失时不影响其它节点加载，
+# 只是对应功能不可用；用到哪项再取消注释装哪项即可。
+#
+# rapidocr-onnxruntime   # GemTextDetectGroups —— RapidOCR 文字检测框
+# onnxruntime           # rapidocr 及部分本地推理后端
+# transformers          # VL 节点 hf 后端直读 HF 目录（Qwen3VL 等）
+# einops                # rembg 子包（BiRefNet / BEN / InSPyReNet）
+# timm                  # rembg 子包
+# kornia                # rembg 子包
+# pymatting             # rembg 子包抠图细化（alpha matting）
+# torchvision           # rembg 子包
+# huggingface_hub       # GemSDMatte 权重自动下载（ComfyUI 一般自带）
+# ============================================================
