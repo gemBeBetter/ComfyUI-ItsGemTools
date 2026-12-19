@@ -1,0 +1,23 @@
+[project]
+name = "itsgemtools"
+version = "1.1.0"
+description = "剪映 / Photoshop 式调色与面部处理，加方形 tile 分块放大（Tiled Square Upscale）等实用节点，零外部 AI 模型、纯算法、实时预览"
+license = { file = "LICENSE" }
+requires-python = ">=3.9"
+dependencies = [
+    "opencv-python-headless>=4.8",
+    "scipy>=1.10",
+    "diffusers>=0.25.0",
+]
+classifiers = [
+    "Operating System :: OS Independent",
+]
+
+[project.urls]
+Repository = "https://github.com/gemBeBetter/ComfyUI-ItsGemTools"
+"Bug Tracker" = "https://github.com/gemBeBetter/ComfyUI-ItsGemTools/issues"
+
+[tool.comfy]
+PublisherId = "gemBeBetter"
+DisplayName = "ItsGemTools"
+requires-comfyui = ">=0.3.0"
