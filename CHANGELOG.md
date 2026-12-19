@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-19
+
 ### 变更
 
 - **新增 `Tiled Square Upscale`（`GemTiledSquareUpscale`，显示名 Tiled Square Upscale (ItsGemTools)）**：固定边长正方形切块，专治「tile 不是方的」导致的 LoRA 重绘不稳。现有 `Tiled Upscale` / `Tiled Upscale Stitch` **零改动**。
